@@ -2,5 +2,6 @@
   "accentColor": "",
   "cssTheme": "Blue Topaz",
   "theme": "system",
-  "baseFontSize": 16
+  "baseFontSize": 16,
+  "showRibbon": true
 }
