@@ -160,18 +160,6 @@ Insight 启发，洞见，对抗熵增。
 
 仔细观察可以发现，无论是一个互联网软件系统的架构，还是一个城市的建设，载人航天飞机的建造，都不是一开始就事无巨细设计好的，没有任何人可以模拟真实场景中的各种内外部因素，也就是说在一个系统逐步成熟和复杂化的过程中，是不断对外部无数变量进行响应和调整的过程。
 
----
-
-## 附加
-
-**元数据**（英语：metadata）又称**元资料**、**诠释资料**、**后设资料**、**中继资料**、**中介资料**等等，为描述其他[资料](https://zh.wikipedia.org/wiki/資料)[信息](https://zh.wikipedia.org/wiki/資訊)的资料。
-
-**反射**是指[计算机程序](https://baike.baidu.com/item/计算机程序?fromModule=lemma_inlink)在[运行时](https://baike.baidu.com/item/运行时?fromModule=lemma_inlink)（Run time）可以访问、检测和修改它本身状态或行为的一种能力。
-
-**元知识**（英语：metaknowledge）是关于描述、使用一般[知识](https://zh.wikipedia.org/wiki/知识)的知识[[1]](https://zh.wikipedia.org/wiki/元知识#cite_note-陈-1)。元知识常被宽泛地依照字面意思称为“关于知识的知识”。
-
-**元对象**（metaobject）是操纵、创建、描述或实现对象（包括自身）的[对象](<https://zh.wikipedia.org/wiki/对象_(计算机科学)>)。适用于元对象的对象叫做基础对象。元对象可以定义的一些信息包括：基础对象的[类型](https://zh.wikipedia.org/wiki/类型系统)、[接口](<https://zh.wikipedia.org/wiki/接口_(计算机科学)>)、[类](<https://zh.wikipedia.org/wiki/类_(计算机科学)>)、[方法](<https://zh.wikipedia.org/wiki/方法_(计算机科学)>)、[特性](<https://zh.wikipedia.org/wiki/特性_(计算机科学)>)、[解析树](https://zh.wikipedia.org/wiki/解析树)等。元对象是计算机科学[反射](<https://zh.wikipedia.org/wiki/反射_(计算机科学)>)概念的例子，这里的系统（通常在运行时间）能访问它自己的内部结构。反射在根本上确使一个系统能现场重写自身，在其运行时改变自己的实现。
-
 ## 许可证
 
 <a rel="license" href="http://creativecommons.org/licenses/by-sa/4.0/"><img alt="知识共享许可协议" style="border-width:0" src="https://i.creativecommons.org/l/by-sa/4.0/88x31.png" /></a><br>本作品采用<a rel="license" href="http://creativecommons.org/licenses/by-sa/4.0/">知识共享署名-相同方式共享 4.0 国际许可协议</a>进行许可。
