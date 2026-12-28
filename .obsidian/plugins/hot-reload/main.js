@@ -68,34 +68,32 @@ var HotReload = class extends import_obsidian.Plugin {
     this.statCache = /* @__PURE__ */ new Map();
     // path -> Stat
     this.run = taskQueue();
-    this.reindexPlugins = (0, import_obsidian.debounce)(() => this.run(() => this.getPluginNames()), 250, true);
+    this.reindexPlugins = (0, import_obsidian.debounce)(() => void this.run(() => this.getPluginNames()), 250, true);
     this.pluginReloaders = {};
     this.pluginNames = {};
     this.enabledPlugins = /* @__PURE__ */ new Set();
     this.currentlyLoading = 0;
-    this.isSymlink = (() => {
-      try {
-        const { lstatSync } = require("fs");
-        return (path) => {
-          const realPath = [this.app.vault.adapter.basePath, path].join("/");
-          const lstat = lstatSync(realPath, { throwIfNoEntry: false });
-          return lstat && lstat.isSymbolicLink();
-        };
-      } catch (e) {
-        return () => true;
-      }
-    })();
+    this.settingReloader = new SettingReloader(this);
+    this.isSymlink = (adapter, path) => {
+      const realPath = [adapter.basePath, path].join("/");
+      const lstat = adapter.fs.lstatSync(realPath, { throwIfNoEntry: false });
+      return lstat && lstat.isSymbolicLink();
+    };
     this.checkVersion = async (plugin) => {
-      const { dir } = this.app.plugins.manifests[plugin];
-      for (const file of ["main.js", "styles.css"]) {
-        const path = `${dir}/${file}`;
-        const stat = await this.app.vault.adapter.stat(path);
-        if (stat) {
-          if (this.statCache.has(path) && stat.mtime !== this.statCache.get(path).mtime) {
-            this.requestReload(plugin);
+      const { dir } = this.app.plugins.manifests[plugin] || {};
+      if (dir)
+        for (const file of ["main.js", "styles.css"]) {
+          const path = `${dir}/${file}`;
+          const stat = await this.app.vault.adapter.stat(path);
+          if (stat) {
+            if (this.statCache.has(path) && stat.mtime !== this.statCache.get(path).mtime) {
+              this.requestReload(plugin);
+            }
+            this.statCache.set(path, stat);
           }
-          this.statCache.set(path, stat);
         }
+      else {
+        delete this.pluginNames[plugin];
       }
     };
     this.onFileChange = (filename) => {
@@ -112,29 +110,31 @@ var HotReload = class extends import_obsidian.Plugin {
         return this.reindexPlugins();
       if (base !== "main.js" && base !== "styles.css")
         return;
-      this.checkVersion(plugin);
+      void this.checkVersion(plugin);
     };
   }
-  async onload() {
-    await this.getPluginNames();
-    this.addCommand({
-      id: "scan-for-changes",
-      name: "Check plugins for changes and reload them",
-      callback: this.reindexPlugins
-    });
-    this.app.workspace.onLayoutReady(() => {
+  onload() {
+    this.app.workspace.onLayoutReady(async () => {
+      await this.getPluginNames();
+      this.addCommand({
+        id: "scan-for-changes",
+        name: "Check plugins for changes and reload them",
+        callback: this.reindexPlugins
+      });
       this.registerEvent(this.app.vault.on("raw", this.onFileChange));
       this.watch(this.app.plugins.getPluginFolder());
     });
   }
-  async watch(path) {
-    var _a;
-    if ((_a = this.app.vault.adapter.watchers) == null ? void 0 : _a.hasOwnProperty(path))
+  watch(path) {
+    const { adapter } = this.app.vault;
+    if (!(adapter instanceof import_obsidian.FileSystemAdapter) || hasOwnProperty(adapter.watchers, path))
       return;
-    if ((await this.app.vault.adapter.stat(path)).type !== "folder")
-      return;
-    if (watchNeeded || this.isSymlink(path))
-      this.app.vault.adapter.startWatchPath(path, false);
+    void (async () => {
+      if ((await adapter.stat(path))?.type !== "folder")
+        return;
+      if (watchNeeded || this.isSymlink(adapter, path))
+        adapter.startWatchPath(path);
+    })();
   }
   checkVersions() {
     return Promise.all(Object.values(this.pluginNames).map(this.checkVersion));
@@ -161,19 +161,20 @@ var HotReload = class extends import_obsidian.Plugin {
     const plugins = this.app.plugins;
     if (!plugins.enabledPlugins.has(plugin))
       return;
+    this.settingReloader.onPluginDisable(plugin);
     await plugins.disablePlugin(plugin);
     console.debug("disabled", plugin);
-    const oldDebug = localStorage.getItem("debug-plugin");
-    localStorage.setItem("debug-plugin", "1");
+    const oldDebug = store.getItem("debug-plugin");
+    store.setItem("debug-plugin", "1");
     const uninstall = preventSourcemapStripping(this.app, plugin);
     try {
       await plugins.enablePlugin(plugin);
     } finally {
       if (oldDebug === null)
-        localStorage.removeItem("debug-plugin");
+        store.removeItem("debug-plugin");
       else
-        localStorage.setItem("debug-plugin", oldDebug);
-      uninstall == null ? void 0 : uninstall();
+        store.setItem("debug-plugin", oldDebug);
+      uninstall?.();
     }
     console.debug("enabled", plugin);
     new import_obsidian.Notice(`Plugin "${plugin}" has been reloaded`);
@@ -183,8 +184,8 @@ function preventSourcemapStripping(app, pluginName) {
   if ((0, import_obsidian.requireApiVersion)("1.6"))
     return around(app.vault.adapter, {
       read(old) {
-        return function(path) {
-          const res = old.apply(this, arguments);
+        return function(path, ...args) {
+          const res = old.call(this, path, ...args);
           if (!path.endsWith(`/${pluginName}/main.js`))
             return res;
           return res.then((txt) => txt + "\n/* nosourcemap */");
@@ -196,15 +197,68 @@ function taskQueue() {
   let last = Promise.resolve();
   return (action) => {
     return !action ? last : last = new Promise(
-      (res, rej) => last.finally(
+      (res, rej) => void last.finally(
         () => {
           try {
             res(action());
           } catch (e) {
-            rej(e);
+            let _e = e;
+            rej(_e);
           }
         }
       )
     );
   };
 }
+var SettingReloader = class extends import_obsidian.Component {
+  constructor(plugin) {
+    super();
+    this.plugin = plugin;
+    this.app = this.plugin.app;
+    this.left = 0;
+    this.top = 0;
+    this.lastTab = void 0;
+  }
+  /**
+   * Is the plugin's setting tab active and on-screen?  If so, save its scroll
+   * position and set it up to refresh after load.
+   */
+  onPluginDisable(pluginID) {
+    if (this.app.setting.activeTab?.id === pluginID && this.app.setting.containerEl.isShown()) {
+      const { scrollTop: top, scrollLeft: left } = this.app.setting.activeTab.containerEl;
+      this.lastTab = pluginID;
+      this.left = left;
+      this.top = top;
+      this.load();
+    }
+  }
+  onload() {
+    const self = /* @__PURE__ */ (() => this)();
+    this.plugin.addChild(this);
+    this.register(around(import_obsidian.Plugin.prototype, {
+      addSettingTab(next) {
+        return function(tab, ...args) {
+          next.call(this, tab, ...args);
+          if (self.lastTab && this.manifest.id === self.lastTab) {
+            const { lastTab, left, top } = self;
+            self.lastTab = void 0;
+            void activeWindow.sleep(100).then(() => {
+              if (self.lastTab || // another state was saved
+              !this.app.setting.containerEl.isShown() || // settings not open
+              this.app.setting.activeTab)
+                return;
+              this.app.setting.openTabById(lastTab);
+              tab.containerEl.scrollTo({ left, top });
+            });
+          }
+        };
+      }
+    }));
+  }
+};
+function hasOwnProperty(ob, prop) {
+  return !!ob && Object.prototype.hasOwnProperty.call(ob, prop);
+}
+var store = window["localStorage"];
+
+/* nosourcemap */
